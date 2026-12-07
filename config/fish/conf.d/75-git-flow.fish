@@ -343,7 +343,7 @@ function __flow_finish_local --argument-names type branch base delete
     if test (command git rev-parse --abbrev-ref HEAD) != $branch
         command git checkout -q $branch; or return 1
     end
-    if command git merge-base --is-ancestor $base $branch
+    if command git merge-base --is-ancestor refs/heads/$base refs/heads/$branch
         __flow_info "$base is already in $branch — fast-forward, no rebase"
     else
         if functions -q flow_rebase_guard
