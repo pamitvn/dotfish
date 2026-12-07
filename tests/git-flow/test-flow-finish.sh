@@ -61,7 +61,7 @@ finish() {
   local hooks="function flow_preflight; echo \"preflight \$argv\" >>$LOG; return $1; end;"
   case $2 in
     pass) hooks+=" function flow_rebase_guard; echo \"guard \$argv\" >>$LOG; end;" ;;
-    refuse) hooks+=" function flow_rebase_guard; echo \"guard \$argv\" >>$LOG; echo 'merge origin/\$argv[3] into the branch first, then finish' >&2; return 1; end;" ;;
+    refuse) hooks+=" function flow_rebase_guard; echo \"guard \$argv\" >>$LOG; echo \"merge origin/\$argv[3] into the branch first, then finish\" >&2; return 1; end;" ;;
   esac
   OUT=$(cd "$R" && fish --no-config -c "source $CONF; source $FN; $hooks flow feature finish" 2>&1)
   CODE=$?

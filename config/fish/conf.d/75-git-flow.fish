@@ -3,7 +3,8 @@
 # (Module metadata: modules.toml)
 #
 # `git flow <type> finish` always merges into main (and develop) locally. This
-# Module never runs it. `flow feature finish` rebases the feature onto develop,
+# Module never runs it. `flow feature finish` rebases the feature onto develop
+# (unless develop is already in it),
 # fast-forwards develop to it and pushes — develop is the team's working
 # branch, no PR gate. `flow hotfix|release finish` rebases onto the base,
 # force-pushes with lease and opens pull request(s) with gh; integration into
@@ -45,6 +46,11 @@
 # rebased topic branch before anything is pushed, with $argv[1] =
 # feature|hotfix|release and $argv[2] = branch name; a non-zero return aborts
 # the finish.
+#
+# A local `flow feature finish` skips the rebase when develop is already in
+# the feature (develop merged in): develop is fast-forwarded to the tip and
+# merge commits survive. Otherwise the optional `flow_rebase_guard` (args:
+# type, branch, base) runs first; a non-zero return aborts before the rebase.
 #
 # Base branches are kept current, never merged: `flow <type> start` fast-forwards
 # the git-flow base (develop, or master for hotfixes) from the remote before
@@ -337,10 +343,21 @@ function __flow_finish_local --argument-names type branch base delete
     if test (command git rev-parse --abbrev-ref HEAD) != $branch
         command git checkout -q $branch; or return 1
     end
-    __flow_info "rebase $branch onto $base"
-    if not command git rebase $base
-        printf '\nRebase stopped on conflicts. Resolve them, then:\n    git rebase --continue\n    flow %s finish\n(or: git rebase --abort)\n' $type >&2
-        return 1
+    if command git merge-base --is-ancestor $base $branch
+        __flow_info "$base is already in $branch — fast-forward, no rebase"
+    else
+        if functions -q flow_rebase_guard
+            __flow_info "rebase guard"
+            if not flow_rebase_guard $type $branch $base
+                echo "flow: rebase guard refused — nothing rebased or merged" >&2
+                return 1
+            end
+        end
+        __flow_info "rebase $branch onto $base"
+        if not command git rebase $base
+            printf '\nRebase stopped on conflicts. Resolve them, then:\n    git rebase --continue\n    flow %s finish\n(or: git rebase --abort)\n' $type >&2
+            return 1
+        end
     end
     if functions -q flow_preflight
         __flow_info "preflight"

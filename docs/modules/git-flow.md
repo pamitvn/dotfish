@@ -142,6 +142,11 @@ runs before the merge. If the push is rejected because someone pushed in the
 meantime, run `flow finish` again: develop is re-synced and the feature
 re-rebased.
 
+When develop is already in the feature (you merged develop into it), there is
+nothing to rebase: develop is fast-forwarded to the feature's tip as it is, so
+merge commits on the branch survive. Otherwise an optional `flow_rebase_guard`
+(see Tweaks) may refuse the rebase first.
+
 A repo whose develop is protected on GitHub can keep the PR path with
 `git config flow.feature.finish pr`.
 
@@ -276,6 +281,7 @@ to its remote counterpart, never merged, rebased or reset.
 - the rebase hits conflicts — resolve them, `git rebase --continue`, and run
   `flow <type> finish` again (or `git rebase --abort`)
 - a `flow_preflight` gate (see Tweaks) returns non-zero
+- (local feature finish) a `flow_rebase_guard` (see Tweaks) refuses the rebase
 - (feature) develop has diverged from the remote, or the fast-forward into
   it is not possible
 
@@ -408,6 +414,12 @@ preflight            none
 
   `flow config` shows `preflight  flow_preflight (profile.local.fish)` when
   one is defined.
+
+- **Guard the rebase** — define `flow_rebase_guard` in `profile.local.fish`
+  to protect history a rebase would flatten. A local `flow feature finish`
+  calls it only when develop is not already in the feature, before the rebase,
+  with `$argv[1]` = `feature`, `$argv[2]` = the branch and `$argv[3]` = the
+  base; a non-zero return aborts with nothing rebased, merged or pushed.
 
 - **Skip the PR** for one run: `--no-pr`. Open it yourself later with
   `gh pr create`, or run `finish` again — it reuses an open PR.
