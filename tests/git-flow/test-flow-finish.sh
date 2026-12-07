@@ -149,8 +149,22 @@ t_behind_no_guard_rebases_and_flattens() {
   teardown
 }
 
+t_tag_named_like_base_ignored() {
+  setup
+  git -C "$R" tag develop
+  commit "feature one" a.txt
+  advance_develop 1
+  local dev
+  dev=$(sha refs/heads/develop)
+  finish 0 refuse
+  ok tag_exit "$CODE" 1
+  ok tag_guard_ran "$(cat "$LOG")" "guard feature TRUST-1-demo develop"
+  ok tag_develop_untouched "$(sha refs/heads/develop)" "$dev"
+  teardown
+}
+
 for t in t_ancestor_fast_forwards t_ancestor_preflight_failure_moves_nothing t_behind_guard_refuses \
-  t_behind_guard_passes_rebases t_behind_no_guard_rebases_and_flattens; do
+  t_behind_guard_passes_rebases t_behind_no_guard_rebases_and_flattens t_tag_named_like_base_ignored; do
   "$t"
 done
 echo "---"
