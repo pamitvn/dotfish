@@ -12,10 +12,11 @@ whole life of a topic branch:
 2. `flow feature finish` — fast-forward develop from the remote, rebase the
    feature onto it, push the feature, fast-forward develop to it, push develop.
    No PR; the feature branch stays on the remote.
-   `flow hotfix|release finish` — rebase onto the base, `git push
-   --force-with-lease`, `gh pr create`. `main` is never merged or tagged on
-   your machine; integration happens on GitHub with **Rebase and merge**, after
-   review and CI.
+   `flow hotfix|release finish` — rebase onto the base (none when the base is
+   already in the branch), `git push --force-with-lease`, `gh pr create`.
+   `main` is never merged or tagged on your machine; integration happens on
+   GitHub with **Rebase and merge** after review and CI, or with **Create a
+   merge commit** when the branch carries merges, which a rebase would flatten.
 3. `flow sync` — once the PR is in, go back to the base and fast-forward it
    again, ready for the next `start`.
 4. `flow promote` — move an environment forward (develop → staging → main)
@@ -147,6 +148,14 @@ nothing to rebase: develop is fast-forwarded to the feature's tip as it is, so
 merge commits on the branch survive. Otherwise an optional `flow_rebase_guard`
 (see Tweaks) may refuse the rebase first.
 
+A hotfix or release (and a feature with `flow.feature.finish pr`) is treated
+the same way against `<remote>/<base>`: when `origin/main` is already in the
+branch, it is pushed and PR'd as it is, so merges on it (main merged in,
+history synced in by a merge) survive; otherwise `flow_rebase_guard` may
+refuse before the rebase. When the pushed branch has merge commits above the
+base, `finish` ends with "merge on GitHub with 'Create a merge commit'":
+GitHub's "Rebase and merge" would flatten them too.
+
 A repo whose develop is protected on GitHub can keep the PR path with
 `git config flow.feature.finish pr`.
 
@@ -214,7 +223,8 @@ Two rules keep the chain honest, and both are deliberate:
   develop's commits and every later promotion would show the same commits
   again. A merge commit keeps them identical across environments and the
   next `flow promote` shows only what is genuinely new. Topic-branch PRs
-  from `finish` keep using "Rebase and merge" as before.
+  from `finish` keep using "Rebase and merge", unless the branch carries
+  merge commits (`finish` says which).
 
 Hotfixes still open their `[back-merge]` PR towards develop by default; set
 `flow.hotfix.backmerge` equal to `flow.hotfix.base` to turn that off and let
@@ -281,7 +291,7 @@ to its remote counterpart, never merged, rebased or reset.
 - the rebase hits conflicts — resolve them, `git rebase --continue`, and run
   `flow <type> finish` again (or `git rebase --abort`)
 - a `flow_preflight` gate (see Tweaks) returns non-zero
-- (local feature finish) a `flow_rebase_guard` (see Tweaks) refuses the rebase
+- a `flow_rebase_guard` (see Tweaks) refuses the rebase
 - (feature) develop has diverged from the remote, or the fast-forward into
   it is not possible
 
@@ -416,10 +426,12 @@ preflight            none
   one is defined.
 
 - **Guard the rebase** — define `flow_rebase_guard` in `profile.local.fish`
-  to protect history a rebase would flatten. A local `flow feature finish`
-  calls it only when develop is not already in the feature, before the rebase,
-  with `$argv[1]` = `feature`, `$argv[2]` = the branch and `$argv[3]` = the
-  base; a non-zero return aborts with nothing rebased, merged or pushed.
+  to protect history a rebase would flatten. `finish` calls it only when the
+  base is not already in the branch, before the rebase, with `$argv[1]` =
+  `feature`, `hotfix` or `release`, `$argv[2]` = the branch and `$argv[3]` =
+  the ref it would rebase onto (the local base for a local feature finish,
+  `<remote>/<base>` on the PR path); a non-zero return aborts with nothing
+  rebased, merged or pushed.
 
 - **Skip the PR** for one run: `--no-pr`. Open it yourself later with
   `gh pr create`, or run `finish` again — it reuses an open PR.

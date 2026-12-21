@@ -31,7 +31,7 @@
 # and prefixes come from its config, and the base is fast-forwarded from the
 # remote first). *Finishing* a feature is rebase → push it → fast-forward develop → push;
 # finishing a hotfix or release is rebase → push --force-with-lease → gh pr
-# create. Once a PR has merged, `flow sync` returns to the base and
+# create, with no rebase when the base is already in the branch. Once a PR has merged, `flow sync` returns to the base and
 # fast-forwards it. Environments (develop → staging → main, `flow.envs`) move
 # forward with `flow promote`: a PR to the next environment, never a merge
 # back. Helpers and the per-repo config keys live in conf.d/75-git-flow.fish.

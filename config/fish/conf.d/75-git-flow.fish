@@ -6,10 +6,11 @@
 # Module never runs it. `flow feature finish` rebases the feature onto develop
 # (unless develop is already in it),
 # fast-forwards develop to it and pushes — develop is the team's working
-# branch, no PR gate. `flow hotfix|release finish` rebases onto the base,
-# force-pushes with lease and opens pull request(s) with gh; integration into
-# main happens on GitHub with "Rebase and merge", and main is never checked
-# out or merged on the machine. Plain `flow finish` reads the type off the
+# branch, no PR gate. `flow hotfix|release finish` rebases onto the base
+# (unless the base is already in it), force-pushes with lease and opens pull
+# request(s) with gh; integration into main happens on GitHub with "Rebase and
+# merge" (a merge commit when the branch carries merges), and main is never
+# checked out or merged on the machine. Plain `flow finish` reads the type off the
 # branch prefix.
 #
 # Branch topology comes from git-flow's own config (gitflow.branch.master,
@@ -47,10 +48,11 @@
 # feature|hotfix|release and $argv[2] = branch name; a non-zero return aborts
 # the finish.
 #
-# A local `flow feature finish` skips the rebase when develop is already in
-# the feature (develop merged in): develop is fast-forwarded to the tip and
-# merge commits survive. Otherwise the optional `flow_rebase_guard` (args:
-# type, branch, base) runs first; a non-zero return aborts before the rebase.
+# Every finish skips the rebase when the base is already in the branch (base
+# merged in), so merge commits survive: a local `flow feature finish`
+# fast-forwards develop to the tip, the PR path pushes the branch as it is.
+# Otherwise the optional `flow_rebase_guard` (args: type, branch, the ref it
+# would rebase onto) runs first; a non-zero return aborts before the rebase.
 #
 # Base branches are kept current, never merged: `flow <type> start` fast-forwards
 # the git-flow base (develop, or master for hotfixes) from the remote before
@@ -134,16 +136,31 @@ function __flow_require_clean
     end
 end
 
-function __flow_rebase_onto --argument-names branch base
+# No rebase when <remote>/<base> is already in <branch>, so its merges reach the
+# PR as they are; otherwise flow_rebase_guard (type, branch, <remote>/<base>)
+# may refuse before the rebase.
+function __flow_rebase_onto --argument-names type branch base
     __flow_info "fetch $__flow_remote"
     command git fetch --prune $__flow_remote; or return 1
-    if not command git show-ref --verify --quiet refs/remotes/$__flow_remote/$base
-        echo "flow: $__flow_remote/$base not found" >&2
+    set -l upstream $__flow_remote/$base
+    if not command git show-ref --verify --quiet refs/remotes/$upstream
+        echo "flow: $upstream not found" >&2
         return 1
     end
-    __flow_info "rebase $branch onto $__flow_remote/$base"
-    if not command git rebase $__flow_remote/$base
-        printf '\nRebase stopped on conflicts. Resolve them, then:\n    git rebase --continue\n    flow <type> finish\n(or: git rebase --abort)\n' >&2
+    if command git merge-base --is-ancestor refs/remotes/$upstream refs/heads/$branch
+        __flow_info "$upstream is already in $branch — no rebase"
+        return 0
+    end
+    if functions -q flow_rebase_guard
+        __flow_info "rebase guard"
+        if not flow_rebase_guard $type $branch $upstream
+            echo "flow: rebase guard refused — nothing rebased or pushed" >&2
+            return 1
+        end
+    end
+    __flow_info "rebase $branch onto $upstream"
+    if not command git rebase $upstream
+        printf '\nRebase stopped on conflicts. Resolve them, then:\n    git rebase --continue\n    flow %s finish\n(or: git rebase --abort)\n' $type >&2
         return 1
     end
 end
@@ -701,7 +718,7 @@ function __flow_finish --argument-names type
         command git checkout -q $branch; or return 1
     end
 
-    __flow_rebase_onto $branch $base; or return 1
+    __flow_rebase_onto $type $branch $base; or return 1
 
     if functions -q flow_preflight
         __flow_info "preflight"
@@ -733,7 +750,11 @@ function __flow_finish --argument-names type
     if test -n "$backmerge"; and test $backmerge != $base
         __flow_open_pr $branch $backmerge "[back-merge] $branch" $pr_flags; or return 1
     end
-    __flow_info "done — merge on GitHub with 'Rebase and merge'. '$base' was not touched locally."
+    if test -n "$(command git rev-list --merges -n1 refs/remotes/$__flow_remote/$base..refs/heads/$branch)"
+        __flow_info "done — merge on GitHub with 'Create a merge commit': $branch has merge commits that 'Rebase and merge' would flatten. '$base' was not touched locally."
+    else
+        __flow_info "done — merge on GitHub with 'Rebase and merge'. '$base' was not touched locally."
+    end
     set -q _flag_delete; and begin; __flow_drop_pushed $back $branch; or return 1; end
     return 0
 end
